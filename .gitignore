@@ -1,0 +1,16 @@
+# Dependencies / build output
+node_modules/
+*.zip
+
+# Generated at deploy time - never commit
+frontend/js/config.js
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local artifacts
+_filelist.txt
+*.log

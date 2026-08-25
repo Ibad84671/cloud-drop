@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Manage your CloudDrop transfers.">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="dark light">
+  <title>CloudDrop &middot; Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9418'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='bold' text-anchor='middle' fill='%2317130c'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body>
+  <a class="visually-hidden" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="/" aria-label="CloudDrop home"><span class="brand-mark" aria-hidden="true">C</span><span>CloudDrop</span></a>
+      <nav class="nav-actions" aria-label="Main navigation">
+        <a class="nav-link" href="/">New upload</a>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="hero" style="padding-block:0.5rem 2rem">
+      <span class="eyebrow">Dashboard</span>
+      <h1 style="font-size:clamp(1.6rem,4vw,2.2rem)">My transfers</h1>
+    </section>
+
+    <div class="dash-header">
+      <span class="user-chip">
+        <span class="avatar" id="userAvatar" aria-hidden="true">?</span>
+        <span id="userEmail">Signed in</span>
+      </span>
+      <div style="display:flex;gap:0.6rem">
+        <a class="btn btn-primary" href="/">New transfer</a>
+        <button id="logoutBtn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+
+    <section class="card" aria-labelledby="transfers-heading">
+      <h2 id="transfers-heading" class="section-title visually-hidden">All transfers</h2>
+      <div id="transfersList" aria-live="polite">
+        <div class="state-panel"><span class="spinner" aria-hidden="true"></span>&nbsp; Loading your transfers&hellip;</div>
+      </div>
+      <div class="load-more-wrap" id="loadMoreWrap" hidden>
+        <button id="loadMore" class="btn btn-secondary" type="button">Load more</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

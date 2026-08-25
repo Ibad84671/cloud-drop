@@ -1,0 +1,19 @@
+{
+  "name": "clouddrop",
+  "version": "3.0.0",
+  "private": true,
+  "description": "CloudDrop - guest-first, serverless file sharing on AWS (S3 + Lambda + API Gateway + DynamoDB + Cognito + SES)",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/unit/ && node tests/smoke.test.js",
+    "check": "node tests/smoke.test.js",
+    "lint:js": "eslint backend frontend/js tests --no-config-lookup --config eslint.config.mjs",
+    "lint:cfn": "cfn-lint infrastructure/cfn/main.yaml && cfn-lint infrastructure/cfn/waf.yaml",
+    "deploy": "bash scripts/deploy.sh",
+    "destroy": "bash scripts/destroy.sh"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="CloudDrop - fast, private file sharing. No account required. Files go straight from your browser to encrypted storage.">
+  <meta name="color-scheme" content="dark light">
+  <title>CloudDrop &middot; Share files without hassle</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9418'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='bold' text-anchor='middle' fill='%2317130c'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body>
+  <a class="visually-hidden" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="/" aria-label="CloudDrop home"><span class="brand-mark" aria-hidden="true">C</span><span>CloudDrop</span></a>
+      <nav class="nav-actions" aria-label="Main navigation">
+        <a class="nav-link" id="sessionNote" href="/dashboard.html" hidden>My transfers</a>
+        <a class="nav-link" href="/login.html">Sign in</a>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="hero">
+      <span class="eyebrow">Guest-first file transfer</span>
+      <h1>Send files.<br><span class="grad">Share the link.</span> Done.</h1>
+      <p>No account needed. Your files travel straight from your browser to private, encrypted storage and stay available for 7 days.</p>
+    </section>
+
+    <section class="card narrow-card" aria-labelledby="upload-heading">
+      <span class="eyebrow" id="upload-heading">New transfer</span>
+
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0"
+           aria-label="Drag and drop files here, or press Enter to browse">
+        <div class="drop-icon" aria-hidden="true">&#8682;</div>
+        <p class="drop-title">Drag &amp; drop files here</p>
+        <p class="drop-note">or</p>
+        <button id="browseBtn" class="btn btn-secondary" type="button">Browse files</button>
+        <!-- Multiple + large files: the input stays hidden; the zone is the accessible control. -->
+        <input id="fileInput" class="visually-hidden" type="file" multiple tabindex="-1" aria-hidden="true">
+      </div>
+
+      <div id="fileList" class="file-list" aria-live="polite"></div>
+      <p id="limitText" class="limit-text">Up to 2 GB &middot; up to 100 files per transfer.</p>
+
+      <div class="upload-row">
+        <div id="progressBar" class="progress" role="progressbar" aria-label="Upload progress"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="progressStage" aria-live="polite"></span>
+          <span id="progressPercent" aria-hidden="true">0%</span>
+        </div>
+
+        <div class="upload-actions">
+          <button id="uploadBtn" class="btn btn-primary" type="button" disabled>Create share link</button>
+          <button id="resetBtn" class="btn btn-ghost" type="button">Start over</button>
+        </div>
+
+        <div id="uploadError" class="error-banner" role="alert" hidden></div>
+      </div>
+
+      <!-- Shown after a successful upload -->
+      <div id="sharePanel" class="share-panel" hidden>
+        <div style="text-align:center">
+          <div class="success-check" aria-hidden="true">&#10003;</div>
+          <strong>Your share link is ready.</strong>
+        </div>
+
+        <div>
+          <label class="field-label" for="shareLink">Share link</label>
+          <div class="share-field">
+            <input id="shareLink" class="text-input" type="text" readonly aria-label="Share link">
+            <button id="copyBtn" class="btn btn-secondary" type="button">Copy link</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="emailInput">Email this link (optional)</label>
+          <div class="email-row">
+            <input id="emailInput" class="text-input" type="email" placeholder="recipient@example.com"
+                   autocomplete="email" aria-label="Recipient email address">
+            <button id="sendEmailBtn" class="btn btn-secondary" type="button">Send email</button>
+          </div>
+          <p id="emailFeedback" class="email-feedback" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="how-heading">
+      <span class="eyebrow" id="how-heading">How it works</span>
+      <ol>
+        <li><strong>Add files.</strong> Drag them in or browse. Everything is validated before the upload starts.</li>
+        <li><strong>Upload directly to private S3.</strong> Your browser uploads each file with a short-lived presigned URL &mdash; files never pass through our servers.</li>
+        <li><strong>Share the link.</strong> Recipients download from a secure, time-limited page. Links expire after 7 days and are deleted automatically.</li>
+      </ol>
+    </section>
+
+    <section class="feature-grid" aria-label="Why CloudDrop">
+      <div class="feature">
+        <div class="feature-icon" aria-hidden="true">&#128274;</div>
+        <h3>Private by default</h3>
+        <p>Storage is fully private; downloads use short-lived signed URLs that expire in minutes.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" aria-hidden="true">&#9889;</div>
+        <h3>Direct-to-cloud speed</h3>
+        <p>Browser-to-S3 uploads mean no middleman bottleneck on your files.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" aria-hidden="true">&#128337;</div>
+        <h3>Self-destructing</h3>
+        <p>Transfers expire after 7 days and are purged automatically. Nothing lingers.</p>
+      </div>
+    </section>
+
+    <div class="stat-strip" aria-label="Limits">
+      <span><b>2 GB</b> per transfer</span>
+      <span><b>100</b> files max</span>
+      <span><b>7 days</b> availability</span>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="bar">
+      <span>&copy; CloudDrop</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/dashboard.html">Dashboard</a>
+        <a href="/login.html">Sign in</a>
+      </nav>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/upload.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Download files shared with you via CloudDrop - secure and time-limited.">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="dark light">
+  <title>CloudDrop &middot; Download</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9418'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='bold' text-anchor='middle' fill='%2317130c'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body>
+  <a class="visually-hidden" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="/" aria-label="CloudDrop home"><span class="brand-mark" aria-hidden="true">C</span><span>CloudDrop</span></a>
+      <nav class="nav-actions" aria-label="Main navigation">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <!-- Success state -->
+    <section class="card narrow-card" aria-labelledby="download-heading" id="downloadContent">
+      <div class="download-hero">
+        <span class="eyebrow">Secure transfer</span>
+        <h1 id="download-heading" style="font-size:1.7rem;letter-spacing:-0.02em">Your files are ready.</h1>
+        <p class="visually-hidden" id="fileInfo"></p>
+      </div>
+
+      <div class="download-meta">
+        <span>File &middot; <strong id="fileName">&hellip;</strong></span>
+        <span>Size &middot; <strong id="fileMeta">&hellip;</strong></span>
+      </div>
+
+      <div style="text-align:center">
+        <button id="downloadBtn" class="btn btn-primary" type="button" disabled aria-describedby="expiryNote">
+          Download files
+        </button>
+      </div>
+
+      <p class="expiry-note" id="expiryNote">Preparing your secure download&hellip;</p>
+
+      <div style="text-align:center">
+        <span class="secure-note">&#128274; Short-lived signed link &middot; encrypted storage</span>
+      </div>
+    </section>
+
+    <!-- Failure state -->
+    <section class="card narrow-card" id="errorContent" hidden aria-labelledby="error-title">
+      <div class="state-panel">
+        <div class="cb-icon" aria-hidden="true">&#128465;</div>
+        <h2 id="error-title" style="margin-bottom:0.4rem">Transfer unavailable</h2>
+        <p id="errorMessage">This transfer could not be loaded.</p>
+        <p style="margin-top:1.2rem"><a class="btn btn-secondary" href="/">Send your own files</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="bar">
+      <span>&copy; CloudDrop</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/">Share your own files</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/transfer.js"></script>
+</body>
+</html>

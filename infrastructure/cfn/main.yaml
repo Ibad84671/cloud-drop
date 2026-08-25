@@ -1,0 +1,792 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  CloudDrop - guest-first serverless file sharing on AWS.
+  S3 direct uploads, Lambda API, DynamoDB metadata, Cognito auth, CloudFront CDN.
+  All Lambda code is deployed from packaged artifacts in the deployment bucket
+  (uploaded by scripts/deploy.sh before this template is applied).
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+    Description: Deployment environment (used in resource names and stage name).
+  ArtifactBucketName:
+    Type: String
+    Description: >
+      Existing S3 bucket holding the packaged Lambda zip artifacts
+      (created/uploaded by scripts/deploy.sh, e.g. clouddrop-artifacts-dev-123456789012).
+  CodeVersion:
+    Type: String
+    Default: latest
+    Description: >
+      Version label used in artifact object keys (lambda/<function>-<CodeVersion>.zip)
+      so every deployment references immutable objects.
+  SesSourceEmail:
+    Type: String
+    Default: ''
+    Description: Verified SES sender address. Optional - enables email sharing when set.
+
+Conditions:
+  HasSesSource: !Not [!Equals [!Ref SesSourceEmail, '']]
+
+Resources:
+  # ==========================================================================
+  # S3 - frontend hosting (private; served only through CloudFront via OAI)
+  # ==========================================================================
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub 'clouddrop-frontend-${Environment}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontReadOnly
+            Effect: Allow
+            Principal: { AWS: !Sub 'arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity ${OAI}' }
+            Action: s3:GetObject
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+
+  # ==========================================================================
+  # S3 - transfer storage (fully private; presigned URLs are the only door)
+  # ==========================================================================
+  UploadsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub 'clouddrop-uploads-${Environment}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireTransferObjects
+            Status: Enabled
+            ExpirationInDays: 7          # transfers live exactly as long as their links do
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Sub 'https://${CloudFrontDistribution.DomainName}']
+            AllowedMethods: [PUT, GET, HEAD]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+
+  # ==========================================================================
+  # CloudFront - CDN, SPA routing, security headers
+  # ==========================================================================
+  OAI:
+    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+    Properties:
+      CloudFrontOriginAccessIdentityConfig:
+        Comment: !Sub 'CloudDrop frontend origin identity (${Environment})'
+
+  # Rewrites /t/<uuid> to the static transfer page; the uuid stays in the path.
+  CloudFrontFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub 'CloudDrop-Rewrite-${Environment}-${AWS::AccountId}'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Rewrite /t/<id> to the static transfer page.
+        Runtime: cloudfront-js-1.0
+      FunctionCode: |
+        function handler(event) { var r = event.request; if (r.uri.indexOf('/t/') === 0) r.uri = '/t.html'; return r; }
+
+  SecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub 'CloudDrop-Security-${Environment}-${AWS::AccountId}'
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            Override: true
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: true
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { Override: true, FrameOption: DENY }
+          ReferrerPolicy: { Override: true, ReferrerPolicy: strict-origin-when-cross-origin }
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: !Sub >-
+              default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none';
+              form-action 'self' https://clouddrop-${AWS::AccountId}-${Environment}.auth.${AWS::Region}.amazoncognito.com;
+              script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+              connect-src 'self' https://*.execute-api.${AWS::Region}.amazonaws.com https://cognito-idp.${AWS::Region}.amazonaws.com https://clouddrop-${AWS::AccountId}-${Environment}.auth.${AWS::Region}.amazoncognito.com;
+              img-src 'self' data:; font-src 'self' data:;
+            Override: true
+
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100           # cheapest tier - fine for most audiences
+        HttpVersion: http2
+        Origins:
+          - Id: S3Frontend
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: !Sub 'origin-access-identity/cloudfront/${OAI}'
+        DefaultCacheBehavior:
+          TargetOriginId: S3Frontend
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6   # Managed-CachingOptimized
+          ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !Ref CloudFrontFunction
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  # ==========================================================================
+  # DynamoDB - transfer metadata (on-demand, TTL auto-cleanup, owner GSI)
+  # ==========================================================================
+  MetadataTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TableName: !Sub 'CloudDrop-Metadata-${Environment}'
+      BillingMode: PAY_PER_REQUEST          # no idle capacity cost
+      AttributeDefinitions:
+        - { AttributeName: transferId, AttributeType: S }
+        - { AttributeName: ownerId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }   # GSI range key -> true newest-first listing
+      KeySchema:
+        - { AttributeName: transferId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: OwnerIndex
+          KeySchema:
+            - { AttributeName: ownerId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  # ==========================================================================
+  # Cognito - optional accounts for transfer management
+  # ==========================================================================
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub 'CloudDrop-UserPool-${Environment}'
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+
+  CognitoUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref CognitoUserPool
+      ClientName: !Sub 'CloudDrop-Web-${Environment}'
+      GenerateSecret: false                 # public browser client (PKCE protects it)
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]             # authorization code + PKCE (no implicit tokens)
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs:
+        - !Sub 'https://${CloudFrontDistribution.DomainName}/auth-callback.html'
+      LogoutURLs:
+        - !Sub 'https://${CloudFrontDistribution.DomainName}/'
+      ExplicitAuthFlows:
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+
+  CognitoUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub 'clouddrop-${AWS::AccountId}-${Environment}'
+      UserPoolId: !Ref CognitoUserPool
+
+  CognitoAuthorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties:
+      Name: !Sub 'CloudDrop-Cognito-${Environment}'
+      RestApiId: !Ref ApiGateway
+      Type: COGNITO_USER_POOLS
+      ProviderARNs: [!GetAtt CognitoUserPool.Arn]
+
+  ApiGateway:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub 'CloudDrop-API-${Environment}'
+      EndpointConfiguration: { Types: [REGIONAL] }
+      DisableExecuteApiEndpoint: false
+
+  # ==========================================================================
+  # IAM - one role per Lambda, minimum permissions only
+  # ==========================================================================
+  BatchCreateRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: BatchCreateAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: [dynamodb:PutItem], Resource: !GetAtt MetadataTable.Arn }
+              - { Effect: Allow, Action: [s3:PutObject], Resource: !Sub '${UploadsBucket.Arn}/uploads/*' }
+
+  BatchCompleteRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: BatchCompleteAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: [dynamodb:GetItem, dynamodb:UpdateItem], Resource: !GetAtt MetadataTable.Arn }
+              - { Effect: Allow, Action: [s3:GetObject, s3:PutObject], Resource:
+                  [!Sub '${UploadsBucket.Arn}/uploads/*', !Sub '${UploadsBucket.Arn}/zips/*'] }
+
+  GetTransferRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: GetTransferAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: [dynamodb:GetItem, dynamodb:UpdateItem], Resource: !GetAtt MetadataTable.Arn }
+              - { Effect: Allow, Action: [s3:GetObject], Resource:
+                  [!Sub '${UploadsBucket.Arn}/uploads/*', !Sub '${UploadsBucket.Arn}/zips/*'] }
+
+  ListTransferRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: ListTransferAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: [dynamodb:Query], Resource:
+                  [!GetAtt MetadataTable.Arn, !Sub '${MetadataTable.Arn}/index/OwnerIndex'] }
+
+  DeleteTransferRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: DeleteTransferAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: [dynamodb:GetItem, dynamodb:DeleteItem], Resource: !GetAtt MetadataTable.Arn }
+              - { Effect: Allow, Action: [s3:DeleteObject], Resource:
+                  [!Sub '${UploadsBucket.Arn}/uploads/*', !Sub '${UploadsBucket.Arn}/zips/*'] }
+
+  SendEmailRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: SendEmailAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt MetadataTable.Arn }
+              - !If
+                - HasSesSource
+                - { Effect: Allow, Action: [ses:SendEmail],
+                    Resource: !Sub 'arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesSourceEmail}' }
+                - { Ref: AWS::NoValue }   # no SES permission unless email sharing is configured
+
+  # ==========================================================================
+  # Lambda functions (code = packaged artifacts uploaded by scripts/deploy.sh;
+  # the AWS SDK v3 ships inside the nodejs20.x runtime - no layers needed)
+  # ==========================================================================
+  BatchCreateFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt BatchCreateRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref MetadataTable
+          UPLOADS_BUCKET: !Ref UploadsBucket
+          MAX_FILES: '100'
+          MAX_TOTAL_SIZE: '2147483648'
+          MAX_FILE_SIZE: '2147483648'
+          TRANSFER_DAYS: '7'
+          ALLOWED_ORIGIN: !Sub 'https://${CloudFrontDistribution.DomainName}'
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Sub 'lambda/batch-create-${CodeVersion}.zip'
+
+  BatchCompleteFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt BatchCompleteRole.Arn
+      Timeout: 900                          # zipping a full 2 GB transfer takes a while
+      MemorySize: 1024                      # more CPU == faster zip; right size for this job
+      EphemeralStorage: { Size: 10240 }     # /tmp workspace for the archive
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref MetadataTable
+          UPLOADS_BUCKET: !Ref UploadsBucket
+          ALLOWED_ORIGIN: !Sub 'https://${CloudFrontDistribution.DomainName}'
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Sub 'lambda/batch-complete-${CodeVersion}.zip'
+
+  GetTransferFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt GetTransferRole.Arn
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref MetadataTable
+          UPLOADS_BUCKET: !Ref UploadsBucket
+          ALLOWED_ORIGIN: !Sub 'https://${CloudFrontDistribution.DomainName}'
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Sub 'lambda/get-transfer-${CodeVersion}.zip'
+
+  ListTransfersFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt ListTransferRole.Arn
+      Timeout: 10
+      MemorySize: 128                       # tiny query workload
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref MetadataTable
+          ALLOWED_ORIGIN: !Sub 'https://${CloudFrontDistribution.DomainName}'
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Sub 'lambda/list-transfers-${CodeVersion}.zip'
+
+  DeleteTransferFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt DeleteTransferRole.Arn
+      Timeout: 30                           # may delete many objects sequentially
+      MemorySize: 128
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref MetadataTable
+          UPLOADS_BUCKET: !Ref UploadsBucket
+          ALLOWED_ORIGIN: !Sub 'https://${CloudFrontDistribution.DomainName}'
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Sub 'lambda/delete-transfer-${CodeVersion}.zip'
+
+  SendEmailFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt SendEmailRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref MetadataTable
+          SES_SOURCE_EMAIL: !If [HasSesSource, !Ref SesSourceEmail, '']
+          FRONTEND_BASE_URL: !Sub 'https://${CloudFrontDistribution.DomainName}'
+          ALLOWED_ORIGIN: !Sub 'https://${CloudFrontDistribution.DomainName}'
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Sub 'lambda/send-email-${CodeVersion}.zip'
+
+  # ==========================================================================
+  # API Gateway - REST API with per-method CORS and Cognito-protected routes
+  # ==========================================================================
+  BatchResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: batch
+
+  BatchCompleteResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !Ref BatchResource
+      PathPart: '{id}'
+
+  BatchCompleteActionResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !Ref BatchCompleteResource
+      PathPart: complete
+
+  TransferResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: transfer
+
+  TransferIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !Ref TransferResource
+      PathPart: '{id}'
+
+  UserTransfersResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: user
+
+  UserTransfersListResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !Ref UserTransfersResource
+      PathPart: transfers
+
+  SendEmailResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ParentId: !GetAtt ApiGateway.RootResourceId
+      PathPart: send-email
+
+  # One invoke permission per function so API Gateway may call each route.
+  BatchCreateInvoke:
+    Type: AWS::Lambda::Permission
+    DependsOn: ApiGatewayDeployment
+    Properties: { Action: lambda:InvokeFunction, FunctionName: !Ref BatchCreateFunction, Principal: apigateway.amazonaws.com,
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/batch' }
+
+  BatchCompleteInvoke:
+    Type: AWS::Lambda::Permission
+    DependsOn: ApiGatewayDeployment
+    Properties: { Action: lambda:InvokeFunction, FunctionName: !Ref BatchCompleteFunction, Principal: apigateway.amazonaws.com,
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/batch/*/complete' }
+
+  GetTransferInvoke:
+    Type: AWS::Lambda::Permission
+    DependsOn: ApiGatewayDeployment
+    Properties: { Action: lambda:InvokeFunction, FunctionName: !Ref GetTransferFunction, Principal: apigateway.amazonaws.com,
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/transfer/*' }
+
+  ListTransfersInvoke:
+    Type: AWS::Lambda::Permission
+    DependsOn: ApiGatewayDeployment
+    Properties: { Action: lambda:InvokeFunction, FunctionName: !Ref ListTransfersFunction, Principal: apigateway.amazonaws.com,
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/user/transfers' }
+
+  DeleteTransferInvoke:
+    Type: AWS::Lambda::Permission
+    DependsOn: ApiGatewayDeployment
+    Properties: { Action: lambda:InvokeFunction, FunctionName: !Ref DeleteTransferFunction, Principal: apigateway.amazonaws.com,
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/transfer/*' }
+
+  SendEmailInvoke:
+    Type: AWS::Lambda::Permission
+    DependsOn: ApiGatewayDeployment
+    Properties: { Action: lambda:InvokeFunction, FunctionName: !Ref SendEmailFunction, Principal: apigateway.amazonaws.com,
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/send-email' }
+
+  # ------------------------------------------------------------------ routes
+  BatchPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref BatchResource
+      HttpMethod: POST
+      AuthorizationType: NONE                   # guest-first: no account required to upload
+      Integration: { Type: AWS_PROXY, IntegrationHttpMethod: POST,
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${BatchCreateFunction.Arn}/invocations' }
+
+  BatchCompletePostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref BatchCompleteActionResource
+      HttpMethod: POST
+      AuthorizationType: NONE                   # protected by the X-Completion-Token instead
+      Integration: { Type: AWS_PROXY, IntegrationHttpMethod: POST,
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${BatchCompleteFunction.Arn}/invocations' }
+
+  TransferGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref TransferIdResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration: { Type: AWS_PROXY, IntegrationHttpMethod: POST,
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${GetTransferFunction.Arn}/invocations' }
+
+  TransferDeleteMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref TransferIdResource
+      HttpMethod: DELETE
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: !Ref CognitoAuthorizer
+      Integration: { Type: AWS_PROXY, IntegrationHttpMethod: POST,
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DeleteTransferFunction.Arn}/invocations' }
+
+  UserTransfersGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref UserTransfersListResource
+      HttpMethod: GET
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: !Ref CognitoAuthorizer
+      Integration: { Type: AWS_PROXY, IntegrationHttpMethod: POST,
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ListTransfersFunction.Arn}/invocations' }
+
+  SendEmailPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref SendEmailResource
+      HttpMethod: POST
+      AuthorizationType: NONE                   # completion-token protected; SES optional at runtime
+      Integration: { Type: AWS_PROXY, IntegrationHttpMethod: POST,
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SendEmailFunction.Arn}/invocations' }
+
+  # ------------------------------------------------------------------- CORS
+  # OPTIONS preflight per route (mock integrations echoing the allowed origin).
+  BatchOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref BatchResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: { application/json: '{"statusCode": 200}' }
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+
+  BatchCompleteOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref BatchCompleteActionResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: { application/json: '{"statusCode": 200}' }
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+
+  TransferOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref TransferIdResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: { application/json: '{"statusCode": 200}' }
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,DELETE,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+
+  UserTransfersOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref UserTransfersListResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: { application/json: '{"statusCode": 200}' }
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+
+  SendEmailOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResourceId: !Ref SendEmailResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: { application/json: '{"statusCode": 200}' }
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+
+  # CORS headers on gateway-generated errors (throttling, auth failures, etc.)
+  GatewayResponse4xx:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResponseType: DEFAULT_4XX
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+        gatewayresponse.header.Access-Control-Allow-Methods: "'GET,POST,DELETE,OPTIONS'"
+
+  GatewayResponse5xx:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      ResponseType: DEFAULT_5XX
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'https://${CloudFrontDistribution.DomainName}'"
+        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Completion-Token'"
+        gatewayresponse.header.Access-Control-Allow-Methods: "'GET,POST,DELETE,OPTIONS'"
+
+  ApiGatewayDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - BatchPostMethod
+      - BatchCompletePostMethod
+      - TransferGetMethod
+      - TransferDeleteMethod
+      - UserTransfersGetMethod
+      - SendEmailPostMethod
+      - BatchOptionsMethod
+      - BatchCompleteOptionsMethod
+      - TransferOptionsMethod
+      - UserTransfersOptionsMethod
+      - SendEmailOptionsMethod
+    Properties: { RestApiId: { Ref: ApiGateway } }
+
+  ApiGatewayStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: { Ref: ApiGateway }
+      DeploymentId: { Ref: ApiGatewayDeployment }
+      StageName: !Ref Environment
+      # Abuse-resistant throttling keeps a single client from driving up cost.
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingBurstLimit: 50
+          ThrottlingRateLimit: 25
+
+# ============================================================================
+# Outputs consumed by scripts/deploy.sh to generate the frontend config
+# ===========================================================================
+Outputs:
+  CloudFrontURL:
+    Description: CloudDrop frontend URL.
+    Value: !Sub 'https://${CloudFrontDistribution.DomainName}'
+  ApiGatewayURL:
+    Description: CloudDrop API base URL.
+    Value: !Sub 'https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${Environment}'
+  CognitoUserPoolId:
+    Description: CloudDrop Cognito user pool ID.
+    Value: !Ref CognitoUserPool
+  CognitoClientId:
+    Description: CloudDrop browser OAuth client ID.
+    Value: !Ref CognitoUserPoolClient
+  CognitoDomain:
+    Description: Cognito hosted UI domain.
+    Value: !Sub 'clouddrop-${AWS::AccountId}-${Environment}.auth.${AWS::Region}.amazoncognito.com'
+  EmailSharingEnabled:
+    Description: Whether SES email sharing is enabled.
+    Value: !If [HasSesSource, 'true', 'false']
+
+
+
+
+
+
+
+

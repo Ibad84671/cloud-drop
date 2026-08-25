@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sign in to CloudDrop to manage your transfers.">
+  <meta name="color-scheme" content="dark light">
+  <title>CloudDrop &middot; Sign in</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9418'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='bold' text-anchor='middle' fill='%2317130c'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body data-page="login">
+  <a class="visually-hidden" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="/" aria-label="CloudDrop home"><span class="brand-mark" aria-hidden="true">C</span><span>CloudDrop</span></a>
+      <nav class="nav-actions" aria-label="Main navigation">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="card auth-card" aria-labelledby="login-heading">
+      <div class="hero-mini">
+        <span class="eyebrow">Welcome back</span>
+        <h1 id="login-heading">Sign in</h1>
+        <p>Manage your transfers, see download counts and delete files early.</p>
+      </div>
+
+      <button id="loginBtn" class="btn btn-primary btn-block" type="button">
+        Continue securely
+      </button>
+      <p id="authStatus" class="auth-status" role="status"></p>
+      <p class="hint">Sign-in is handled by AWS Cognito with PKCE &mdash; your password never touches CloudDrop.</p>
+
+      <p class="auth-alt">New here? <a href="/signup.html">Create an account</a></p>
+      <p class="auth-alt" style="margin-top:0.4rem">Just want to share once? <a href="/">Upload without an account</a></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="bar">
+      <span>&copy; CloudDrop</span>
+      <span>Guest-first file sharing</span>
+    </div>
+  </footer>
+
+  <script src="/js/config.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/auth.js"></script>
+</body>
+</html>
