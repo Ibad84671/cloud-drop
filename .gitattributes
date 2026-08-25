@@ -1,0 +1,13 @@
+# Normalize line endings: LF everywhere in the repo.
+* text=auto eol=lf
+
+# Shell scripts must always be LF - CRLF breaks shebangs on Linux.
+*.sh text eol=lf
+
+# Windows-only files
+*.bat text eol=crlf
+
+# Binary safety (none today, but explicit)
+*.png binary
+*.jpg binary
+*.ico binary
