@@ -109,31 +109,93 @@ function formatExpiry(value) {
   return date.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' });
 }
 
-function buildEmail(name, link, expiry) {
+function buildEmail({ name, link, expiry, details }) {
   const safeName = escapeHtml(name);
   const safeLink = escapeHtml(link);
+  const safeExpiry = escapeHtml(expiry);
+
   const text = [
-    'Files shared with you via CloudDrop',
+    'Hello,',
     '',
-    name,
+    'A file transfer has been shared with you using CloudDrop.',
     '',
-    'Your files are ready to download.',
-    `Download: ${link}`,
+    'Your files are available through the secure link below:',
     '',
-    `This link expires ${expiry}.`,
+    link,
+    '',
+    'This transfer is temporary and will expire automatically.',
+    '',
+    'Transfer details:',
+    ...details.map((line) => `- ${line}`),
+    `- Expires: ${expiry}`,
     '',
     'CloudDrop',
+    'Fast. Simple. Secure.',
   ].join('\n');
+
+  // Table-based layout keeps the design intact across common email clients.
+  const detailRows = details
+    .map((line) => {
+      const [label, ...rest] = line.split(': ');
+      const value = rest.join(': ');
+      return [
+        '<tr>',
+          `<td style="padding:6px 18px 6px 0;color:#6b7280;font-size:13px;white-space:nowrap">${escapeHtml(label)}</td>`,
+          `<td style="padding:6px 0;color:#111827;font-size:13px;font-weight:bold">${escapeHtml(value)}</td>`,
+        '</tr>',
+      ].join('');
+    })
+    .join('');
+  const expiryRow = [
+    '<tr>',
+      `<td style="padding:6px 18px 6px 0;color:#6b7280;font-size:13px;white-space:nowrap">Expires</td>`,
+      `<td style="padding:6px 0;color:#111827;font-size:13px;font-weight:bold">${safeExpiry}</td>`,
+    '</tr>',
+  ].join('');
+
   const html = [
-    '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px">',
-    `<h2 style="margin:0 0 12px">Files shared with you via CloudDrop</h2>`,
-    `<p style="margin:0 0 16px"><strong>${safeName}</strong></p>`,
-    `<p style="margin:0 0 20px"><a href="${safeLink}" style="display:inline-block;background:#ff9418;color:#111827;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold">Download files</a></p>`,
-    `<p style="color:#6b7280;font-size:13px;margin:0">Or copy this link into your browser:<br>${safeLink}</p>`,
-    `<p style="color:#6b7280;font-size:13px;margin:16px 0 0">This link expires ${escapeHtml(expiry)}.</p>`,
+    '<div style="margin:0;padding:0;background-color:#f4f5f7">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;padding:24px 12px">',
+    '<tr><td align="center">',
+    '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:14px;font-family:Arial,Helvetica,sans-serif;text-align:left">',
+    '<tr><td style="padding:26px 32px 0">',
+    '<span style="font-size:11px;font-weight:bold;letter-spacing:2px;color:#ff8c06;text-transform:uppercase">CloudDrop</span>',
+    '<h2 style="margin:10px 0 12px;color:#111827;font-size:21px;line-height:1.3">A file was shared with you via CloudDrop</h2>',
+    `<p style="margin:0 0 16px;color:#374151;font-size:14px;line-height:1.6">Hello,</p>`,
+    `<p style="margin:0 0 16px;color:#374151;font-size:14px;line-height:1.6"><strong>${safeName}</strong> has been shared with you using CloudDrop.</p>`,
+    `<p style="margin:0 0 20px;color:#374151;font-size:14px;line-height:1.6">Your files are available through the secure link below:</p>`,
+    '</td></tr>',
+    '<tr><td align="center" style="padding:0 32px 22px">',
+    `<a href="${safeLink}" style="display:inline-block;background:#ff9418;color:#111827;padding:13px 30px;border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px">Download files</a>`,
+    '</td></tr>',
+    '<tr><td style="padding:0 32px 22px">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:14px 18px">',
+    detailRows,
+    expiryRow,
+    '</table>',
+    `<p style="margin:16px 0 0;color:#6b7280;font-size:13px;line-height:1.6">Or copy this link into your browser:<br>${safeLink}</p>`,
+    `<p style="margin:16px 0 0;color:#6b7280;font-size:13px;line-height:1.6">This transfer is temporary and will expire automatically.</p>`,
+    '</td></tr>',
+    '<tr><td style="padding:18px 32px 26px;border-top:1px solid #e5e7eb">',
+    '<p style="margin:0;color:#9ca3af;font-size:12px"><strong style="color:#374151">CloudDrop</strong> &middot; Fast. Simple. Secure.</p>',
+    '</td></tr>',
+    '</table>',
+    '</td></tr>',
+    '</table>',
     '</div>',
   ].join('\n');
+
   return { text, html };
+}
+
+/** Human-readable byte size for the email summary. */
+function humanSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size <= 0) return null;
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  if (size < 1024 * 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`;
+  return `${(size / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
 // ---------------------------------------------------------------------------
@@ -174,16 +236,22 @@ exports.handler = withErrorHandling('send-email', async (event) => {
 
   // The URL is built server-side from trusted configuration only.
   const link = `${CONFIG.frontendBaseUrl.replace(/\/+$/, '')}/t/${encodeURIComponent(transferId)}`;
-  const name = item.isBatch ? 'CloudDrop transfer' : String(item.originalFileName || 'CloudDrop transfer').slice(0, 180);
+  const name = item.isBatch ? 'A CloudDrop transfer' : String(item.originalFileName || 'A CloudDrop transfer').slice(0, 180);
   const expiry = formatExpiry(item.expiresAt);
-  const { text, html } = buildEmail(name, link, expiry);
+
+  const fileCount = item.isBatch && Array.isArray(item.files) ? item.files.length : 1;
+  const totalSize = humanSize(item.totalSize ?? item.archiveSize ?? item.fileSize);
+  const details = [`Files: ${fileCount}`];
+  if (totalSize) details.push(`Total size: ${totalSize}`);
+
+  const { text, html } = buildEmail({ name, link, expiry, details });
 
   await ses.send(
     new SendEmailCommand({
       Source: CONFIG.sourceEmail,
       Destination: { ToAddresses: [to] },
       Message: {
-        Subject: { Data: 'Files shared with you via CloudDrop', Charset: 'UTF-8' },
+        Subject: { Data: 'A file was shared with you via CloudDrop', Charset: 'UTF-8' },
         Body: { Text: { Data: text, Charset: 'UTF-8' }, Html: { Data: html, Charset: 'UTF-8' } },
       },
     }),

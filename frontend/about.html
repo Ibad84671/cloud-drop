@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="About CloudDrop - a guest-first, serverless file-sharing platform built on AWS - and about its developer.">
+  <meta name="color-scheme" content="dark light">
+  <title>CloudDrop &middot; About</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9418'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='18' font-weight='bold' text-anchor='middle' fill='%2317130c'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body>
+  <a class="visually-hidden" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="/" aria-label="CloudDrop home"><span class="brand-mark" aria-hidden="true">C</span><span>CloudDrop</span></a>
+      <nav class="nav-actions" aria-label="Main navigation">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/dashboard.html">Dashboard</a>
+        <a class="nav-link" href="/about.html" aria-current="page">About</a>
+        <a class="nav-link" href="#contact">Contact</a>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="hero">
+      <span class="eyebrow">About</span>
+      <h1>File sharing,<br><span class="grad">minus the hassle.</span></h1>
+      <p>CloudDrop is a fast, private way to send files &mdash; no account required, no software to install.</p>
+    </section>
+
+    <section class="card" aria-labelledby="what-heading">
+      <span class="eyebrow" id="what-heading">What is CloudDrop?</span>
+      <p>
+        CloudDrop lets anyone share files in seconds. Drag your files onto the page, get a secure link,
+        and send it to whoever needs it. Recipients download from a clean, time-limited page &mdash;
+        they never need an account either.
+      </p>
+      <ul>
+        <li><strong>Guest-first.</strong> Uploading requires no sign-up. Accounts are optional and exist only for managing your own transfers.</li>
+        <li><strong>Direct-to-cloud.</strong> Files travel straight from your browser to private, encrypted storage using short-lived presigned URLs &mdash; they never pass through an application server.</li>
+        <li><strong>Self-destructing.</strong> Transfers expire after 7 days and are deleted automatically. Links stop working the moment they do.</li>
+        <li><strong>Limits you can remember.</strong> Up to 2&nbsp;GB per transfer and up to 100 files.</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-labelledby="serverless-heading">
+      <span class="eyebrow" id="serverless-heading">Why serverless?</span>
+      <p>
+        The entire platform runs on managed AWS services with no servers to patch and nothing running when nobody uses it:
+      </p>
+      <ol>
+        <li><strong>Amazon S3</strong> stores both the website and every uploaded file, privately.</li>
+        <li><strong>AWS Lambda</strong> powers the API &mdash; creating transfers, issuing download URLs, and cleaning up.</li>
+        <li><strong>Amazon DynamoDB</strong> keeps transfer metadata with single-digit-millisecond reads.</li>
+        <li><strong>Amazon Cognito</strong> handles optional sign-in via a standard OAuth2 flow.</li>
+        <li><strong>Amazon CloudFront</strong> delivers the site globally over HTTPS.</li>
+      </ol>
+      <p>The result is an architecture that scales from zero to thousands of users while staying cost-conscious by design.</p>
+    </section>
+
+    <section class="feature-grid" aria-label="Key features">
+      <div class="feature">
+        <div class="feature-icon" aria-hidden="true">&#128274;</div>
+        <h3>Private by default</h3>
+        <p>Storage is fully private; downloads use short-lived signed URLs that expire in minutes.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" aria-hidden="true">&#9889;</div>
+        <h3>Direct-to-cloud speed</h3>
+        <p>Browser-to-S3 uploads mean no middleman bottleneck on your files.</p>
+      </div>
+      <div class="feature">
+        <div class="feature-icon" aria-hidden="true">&#128337;</div>
+        <h3>Self-destructing</h3>
+        <p>Transfers expire after 7 days and are purged automatically. Nothing lingers.</p>
+      </div>
+    </section>
+
+    <section class="card narrow-card" aria-labelledby="dev-heading">
+      <span class="eyebrow" id="dev-heading">About the developer</span>
+      <h2 style="font-size:1.6rem;letter-spacing:-0.02em;margin-bottom:0.6rem">Ibad Shaikh</h2>
+      <p>
+        Cloud &amp; Serverless Engineer building scalable AWS solutions. I designed and built CloudDrop
+        end to end &mdash; from the infrastructure-as-code templates to the browser upload experience &mdash;
+        with a focus on simplicity, privacy, and pay-only-for-what-you-use economics.
+      </p>
+      <div style="display:flex;gap:0.6rem;justify-content:center;margin-top:1.4rem">
+        <a class="btn btn-secondary" href="https://github.com/Ibad84671" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
+        <a class="btn btn-secondary" href="https://www.linkedin.com/in/ibad-shaikh-52a51a387" target="_blank" rel="noopener noreferrer">LinkedIn &#8599;</a>
+      </div>
+    </section>
+
+    <section class="card narrow-card" id="contact" aria-labelledby="contact-heading">
+      <span class="eyebrow" id="contact-heading">Contact</span>
+      <h2 style="font-size:1.6rem;letter-spacing:-0.02em;margin-bottom:0.6rem">Get in touch</h2>
+      <p>
+        Questions, feedback or just want to talk serverless? The fastest way to reach the developer
+        is by email &mdash; every message gets a real reply.
+      </p>
+      <div style="display:flex;gap:0.6rem;justify-content:center;margin-top:1.4rem">
+        <a class="btn btn-primary" href="mailto:ibad84671@gmail.com?subject=CloudDrop%20enquiry">ibad84671@gmail.com</a>
+      </div>
+      <p style="color:var(--text-3);font-size:0.85rem;margin-top:1rem">
+        Built by Ibad Shaikh &middot; Fast. Simple. Secure.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="bar">
+      <span>&copy; CloudDrop</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/">Share your own files</a>
+        <a href="/about.html">About</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

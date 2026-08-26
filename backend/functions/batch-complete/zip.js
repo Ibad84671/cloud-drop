@@ -171,7 +171,11 @@ async function createArchive({ files, outputPath, timestamp = new Date() }) {
         },
       });
       try {
-        await pipeline(file.open(), counter, sink);
+        // NB: resolve the promise FIRST - handing pipeline() a promise makes
+        // it emit the resolved stream object as a single chunk instead of
+        // treating it as the source stream.
+        const body = await file.open();
+        await pipeline(body, counter, sink);
       } finally {
         sink.destroy();
       }

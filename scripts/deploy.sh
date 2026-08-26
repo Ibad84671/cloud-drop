@@ -124,7 +124,7 @@ DIST_ID=$(aws cloudformation describe-stack-resource --region "$REGION" --stack-
   --query StackResourceDetail.PhysicalResourceId --output text)
 test -n "$DIST_ID" && test "$DIST_ID" != "None"
 aws cloudfront create-invalidation --distribution-id "$DIST_ID" \
-  --paths '/index.html' '/t.html' '/dashboard.html' '/login.html' '/signup.html' '/auth-callback.html' '/css/*' '/js/*' >/dev/null
+  --paths '/index.html' '/t.html' '/about.html' '/dashboard.html' '/login.html' '/signup.html' '/auth-callback.html' '/css/*' '/js/*' >/dev/null
 echo "==> CloudFront invalidation issued (targeted paths)"
 
 # -----------------------------------------------------------------------------
