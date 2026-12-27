@@ -25,7 +25,7 @@ The deployed application is served through Amazon CloudFront. The REST API is ex
 
 ## ✨ What is verified
 
-The deployed backend has been tested end-to-end with a real file transfer, not only mocked API responses.
+The existing development deployment has been exercised end-to-end with a real file transfer. The latest repository fixes have passed CI validation but have not yet been redeployed to that live environment.
 
 - `POST /batch` created a transfer and returned a presigned S3 upload URL.
 - A real `test.txt` file was uploaded directly to private S3 and S3 returned `200 OK`.
@@ -349,7 +349,7 @@ The deployment script obtains API Gateway, Cognito, CloudFront, and email-sharin
 
 ### GitHub Actions
 
-Pushes to `main` run validation first. Deployment uses GitHub OIDC and requires:
+Pushes to `main` and pull requests run validation. AWS deployment is deliberately manual through the workflow's `workflow_dispatch` action and uses GitHub OIDC; it requires:
 
 - `AWS_DEPLOY_ROLE_ARN`
 - `ARCHIVER_LAYER_ARN`
