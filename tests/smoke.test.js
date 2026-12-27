@@ -32,7 +32,8 @@ const index = read('frontend/index.html');
 assert(index.includes('/js/config.js'), 'upload page must load runtime configuration');
 assert(index.includes("api('/batch'"), 'upload page must use the batch transfer API');
 assert(index.includes('navigator.clipboard'), 'upload page must support link copying');
-assert(index.includes('sessionStorage'), 'upload page must not persist auth tokens in localStorage');
+assert(index.includes('sessionStorage'), 'upload page must use session-scoped browser storage for authentication');
+assert(!/localStorage\\.(?:setItem|getItem)\\(\\s*['\"](?:accessToken|idToken|refreshToken)['\"]/.test(index), 'upload page must not persist authentication tokens in localStorage');
 
 const app = read('frontend/js/app.js');
 assert(app.includes('completionToken'), 'authoritative upload controller must retain the completion token');
