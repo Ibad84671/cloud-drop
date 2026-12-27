@@ -1,4 +1,4 @@
-# CloudDrop
+# CloudDrop: Secure Serverless File Transfer on AWS
 
 CloudDrop is a serverless file-transfer application built on AWS. A user can upload files without creating an account and share a time-limited link with a recipient. Files are stored in a private S3 bucket; the browser transfers file data using presigned URLs. Optional Cognito authentication is used for transfer management.
 
@@ -82,7 +82,7 @@ Presigned S3 GET URL
 ### Guest transfer
 
 - Drag-and-drop and browser file selection.
-- Up to 20 files per transfer.
+- Up to 100 files per transfer.
 - Up to 2 GB total transfer size.
 - Server-side filename, MIME-type, count, and size validation.
 - Direct browser-to-S3 presigned uploads.
