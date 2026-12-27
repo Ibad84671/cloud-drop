@@ -7,7 +7,7 @@
 <footer class="site-footer"><span>CloudDrop</span><span>Only you can manage your transfers.</span></footer>
 <script src="/js/config.js"></script><script src="/js/theme.js"></script>
 <script>
-(()=>{ 'use strict'; const c=window.CLOUDDROP_CONFIG||{}; const API=c.apiBase||''; const token=sessionStorage.getItem('accessToken')||sessionStorage.getItem('idToken'); const $=id=>document.getElementById(id); let nextToken=null; if(!token||!API){location.replace('/');return;}
+(()=>{ 'use strict'; const c=window.CLOUDDROP_CONFIG||{}; const API=c.apiBase||''; const token=sessionStorage.getItem('idToken')||sessionStorage.getItem('accessToken'); const $=id=>document.getElementById(id); let nextToken=null; if(!token||!API){location.replace('/');return;}
 function parseJwt(v){try{const p=v.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(atob(p.padEnd(Math.ceil(p.length/4)*4,'=')));}catch(_){return {};}} function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));} function size(v){if(!v)return '—';const mb=v/1048576;return mb<1024?`${mb.toFixed(2)} MB`:`${(mb/1024).toFixed(2)} GB`;}
 $('user-email').textContent=parseJwt(token).email||'Signed in';
 function row(x){const label=x.isBatch?`${Array.isArray(x.files)?x.files.length:1} files`:(x.originalFileName||'Transfer');return `<tr><td>${esc(label)}</td><td>${size(x.archiveSize||x.fileSize||x.totalSize)}</td><td>${esc(x.status||'unknown')}</td><td>${x.expiresAt?new Date(x.expiresAt).toLocaleDateString():'—'}</td><td>${Number(x.downloadCount||0)}</td><td><button class="text-btn" type="button" data-delete="${esc(x.transferId)}">Delete</button></td></tr>`;}
