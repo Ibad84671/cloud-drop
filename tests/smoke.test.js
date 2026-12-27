@@ -30,10 +30,11 @@ for (const file of allTextFiles) {
 
 const index = read('frontend/index.html');
 assert(index.includes('/js/config.js'), 'upload page must load runtime configuration');
-assert(index.includes("api('/batch'"), 'upload page must use the batch transfer API');
-assert(index.includes('navigator.clipboard'), 'upload page must support link copying');
 
+assert(index.includes('/js/app.js'), 'upload page must load the transfer controller as a separate script');
 const app = read('frontend/js/app.js');
+assert(app.includes("api('/batch'"), 'transfer controller must use the batch transfer API');
+assert(app.includes('navigator.clipboard'), 'transfer controller must support link copying');
 assert(app.includes('sessionStorage'), 'upload controller must use session-scoped browser storage for authentication');
 assert(!/localStorage\.(?:setItem|getItem)\(\s*["'](?:accessToken|idToken|refreshToken)["']/.test(app), 'upload controller must not persist authentication tokens in localStorage');
 assert(app.includes('completionToken'), 'authoritative upload controller must retain the completion token');
