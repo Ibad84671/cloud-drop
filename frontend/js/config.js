@@ -14,14 +14,3 @@ window.CLOUDDROP_CONFIG = {
   transferDays: window.CloudDropConfig.TRANSFER_DAYS,
   emailEnabled: false
 };
-
-// Load the real interaction controller synchronously before index.html's inline code.
-document.write('<script src="/js/app.js"><\\/script>');
-
-// Keep visual/navigation enhancements separate from the transfer controller.
-(function () {
-  var script = document.createElement('script');
-  script.src = '/js/site-enhancements.js';
-  script.defer = true;
-  document.head.appendChild(script);
-})();
