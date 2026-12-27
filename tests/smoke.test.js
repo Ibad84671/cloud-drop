@@ -43,6 +43,10 @@ assert(app.includes('protectHomeNavigation'), 'authoritative upload controller m
 assert(app.includes('restoreSession'), 'authoritative upload controller must restore the existing session');
 assert(app.includes("completionToken:state.completionToken"), 'email sharing must send the completion token in its request body');
 assert(!fs.existsSync(path.join(root, 'frontend/js/transfer-runtime.js')), 'obsolete duplicate transfer controller must not remain');
+const enhancements = read('frontend/js/site-enhancements.js');
+assert(!enhancements.includes('/js/transfer-runtime.js'), 'site enhancements must not request the removed transfer runtime');
+assert(app.includes("state.authenticated ? '/user/batch' : '/batch'"), 'signed-in uploads must use the Cognito-protected batch endpoint');
+assert(app.includes("headers.set('Authorization',`Bearer ${state.authToken}`)"), 'authenticated API calls must carry the Cognito ID token');
 
 const batchCreate = read('backend/functions/batch-create/index.js');
 assert(batchCreate.includes('const completionToken=crypto.randomUUID()'), 'batch-create must generate a completion token');
@@ -78,6 +82,8 @@ const template = read('infrastructure/cfn/main.yaml');
 assert(template.includes('UsernameAttributes: [email]'), 'Cognito must use email usernames');
 assert(!template.includes('Required: true'), 'Cognito template must not declare required custom attributes');
 assert(template.includes('COGNITO_USER_POOLS'), 'protected API methods must use Cognito authorization');
+assert(template.includes('PathPart: batch') && template.includes('UserBatchPostMethod'), 'authenticated batch creation route must exist');
+assert(template.includes('SourceAccount: {Ref: AWS::AccountId}'), 'Lambda invoke permissions must be scoped to this account and API Gateway');
 assert(template.includes('ThrottlingBurstLimit'), 'API Gateway stage should have abuse-resistant throttling');
 assert(template.includes('X-Completion-Token'), 'API Gateway CORS must allow the completion token header');
 assert(!template.includes('Action: "*"'), 'CloudFormation must not contain wildcard IAM actions');
