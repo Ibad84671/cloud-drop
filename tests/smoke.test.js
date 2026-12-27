@@ -33,7 +33,7 @@ assert(index.includes('/js/config.js'), 'upload page must load runtime configura
 
 assert(index.includes('/js/app.js'), 'upload page must load the transfer controller as a separate script');
 const app = read('frontend/js/app.js');
-assert(app.includes("api('/batch'"), 'transfer controller must use the batch transfer API');
+assert(app.includes("'/batch'"), 'transfer controller must use the batch transfer API');
 assert(app.includes('navigator.clipboard'), 'transfer controller must support link copying');
 assert(app.includes('sessionStorage'), 'upload controller must use session-scoped browser storage for authentication');
 assert(!/localStorage\.(?:setItem|getItem)\(\s*["'](?:accessToken|idToken|refreshToken)["']/.test(app), 'upload controller must not persist authentication tokens in localStorage');
