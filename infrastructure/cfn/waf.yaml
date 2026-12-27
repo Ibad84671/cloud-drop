@@ -63,7 +63,6 @@ Resources:
 
   ApiWebACLAssociation:
     Type: AWS::WAFv2::WebACLAssociation
-    DependsOn: ApiWebACL
     Properties:
       WebACLArn: !GetAtt ApiWebACL.Arn
       ResourceArn: !Sub arn:aws:apigateway:${AWS::Region}::/restapis/${ApiGatewayId}/stages/${Environment}
