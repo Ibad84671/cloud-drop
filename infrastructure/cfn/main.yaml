@@ -194,6 +194,9 @@ Resources:
   UserTransfersResource:
     Type: AWS::ApiGateway::Resource
     Properties: {RestApiId: {Ref: ApiGateway}, ParentId: {Ref: UserResource}, PathPart: transfers}
+  UserBatchResource:
+    Type: AWS::ApiGateway::Resource
+    Properties: {RestApiId: {Ref: ApiGateway}, ParentId: {Ref: UserResource}, PathPart: batch}
   SendEmailResource:
     Type: AWS::ApiGateway::Resource
     Properties: {RestApiId: {Ref: ApiGateway}, ParentId: {Fn::GetAtt: [ApiGateway, RootResourceId]}, PathPart: send-email}
@@ -385,12 +388,12 @@ Resources:
           const {SESClient,SendEmailCommand}=require('@aws-sdk/client-ses'); const {DynamoDBClient}=require('@aws-sdk/client-dynamodb'); const {DynamoDBDocumentClient,GetCommand}=require('@aws-sdk/lib-dynamodb'); const ses=new SESClient({}); const ddb=DynamoDBDocumentClient.from(new DynamoDBClient({})); const h=()=>({'Access-Control-Allow-Origin':process.env.ALLOWED_ORIGIN,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization','Content-Type':'application/json'}); const out=(s,b)=>({statusCode:s,headers:h(),body:JSON.stringify(b)}); const fail=(s,c,m)=>out(s,{success:false,error:{code:c,message:m}}); const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/; const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
           exports.handler=async e=>{if(e?.requestContext?.http?.method==='OPTIONS')return out(204,null);try{if(!process.env.SES_SOURCE_EMAIL)return fail(503,'EMAIL_SHARING_DISABLED','Email sharing is not enabled for this deployment.');const b=typeof e.body==='string'?JSON.parse(e.body):e.body||{};const to=String(b.to||'').trim();const id=String(b.transferId||'').trim();if(!email.test(to)||to.length>254)return fail(400,'INVALID_EMAIL','Enter a valid recipient email.');if(!/^[0-9a-f-]{36}$/i.test(id))return fail(400,'INVALID_TRANSFER_ID','Invalid transfer ID.');const item=(await ddb.send(new GetCommand({TableName:process.env.TABLE_NAME,Key:{transferId:id}}))).Item;if(!item)return fail(404,'TRANSFER_NOT_FOUND','Transfer not found.');if(item.expiresAt&&Date.parse(item.expiresAt)<=Date.now())return fail(410,'TRANSFER_EXPIRED','Transfer expired.');if(item.status!=='ready')return fail(409,'TRANSFER_NOT_READY','The transfer is not ready to share.');const link=`${process.env.FRONTEND_BASE_URL}/t/${encodeURIComponent(id)}`;const name=item.isBatch?'CloudDrop transfer':String(item.originalFileName||'CloudDrop transfer').slice(0,180);await ses.send(new SendEmailCommand({Source:process.env.SES_SOURCE_EMAIL,Destination:{ToAddresses:[to]},Message:{Subject:{Data:`${name} shared via CloudDrop`,Charset:'UTF-8'},Body:{Text:{Data:`A CloudDrop transfer is ready for download:\n${link}\n\nThis link expires with the transfer.`,Charset:'UTF-8'},Html:{Data:`<p>A CloudDrop transfer is ready for download.</p><p><strong>${esc(name)}</strong></p><p><a href="${esc(link)}">Download files</a></p><p>This link expires with the transfer.</p>`,Charset:'UTF-8'}}}}));return out(200,{success:true,data:{sent:true}});}catch(x){console.error('send-email failed',{name:x?.name});return fail(500,'EMAIL_SEND_FAILED','Unable to send transfer email.')}};
 
-  BatchCreatePermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: BatchCreateFunction}, Principal: apigateway.amazonaws.com}}
-  BatchCompletePermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: BatchCompleteFunction}, Principal: apigateway.amazonaws.com}}
-  GetTransferPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: GetTransferFunction}, Principal: apigateway.amazonaws.com}}
-  ListTransfersPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: ListTransfersFunction}, Principal: apigateway.amazonaws.com}}
-  DeleteTransferPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: DeleteTransferFunction}, Principal: apigateway.amazonaws.com}}
-  SendEmailPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: SendEmailFunction}, Principal: apigateway.amazonaws.com}}
+  BatchCreatePermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: BatchCreateFunction}, Principal: apigateway.amazonaws.com, SourceArn: {Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*'}, SourceAccount: {Ref: AWS::AccountId}}}
+  BatchCompletePermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: BatchCompleteFunction}, Principal: apigateway.amazonaws.com, SourceArn: {Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*'}, SourceAccount: {Ref: AWS::AccountId}}}
+  GetTransferPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: GetTransferFunction}, Principal: apigateway.amazonaws.com, SourceArn: {Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*'}, SourceAccount: {Ref: AWS::AccountId}}}
+  ListTransfersPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: ListTransfersFunction}, Principal: apigateway.amazonaws.com, SourceArn: {Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*'}, SourceAccount: {Ref: AWS::AccountId}}}
+  DeleteTransferPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: DeleteTransferFunction}, Principal: apigateway.amazonaws.com, SourceArn: {Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*'}, SourceAccount: {Ref: AWS::AccountId}}}
+  SendEmailPermission: {Type: AWS::Lambda::Permission, Properties: {Action: lambda:InvokeFunction, FunctionName: {Ref: SendEmailFunction}, Principal: apigateway.amazonaws.com, SourceArn: {Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiGateway}/*/*/*'}, SourceAccount: {Ref: AWS::AccountId}}}
 
   BatchPostMethod:
     Type: AWS::ApiGateway::Method
@@ -400,6 +403,33 @@ Resources:
       HttpMethod: POST
       AuthorizationType: NONE
       Integration: {Type: AWS_PROXY, IntegrationHttpMethod: POST, Uri: {Fn::Sub: 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${BatchCreateFunction.Arn}/invocations'}}
+  UserBatchPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: {Ref: ApiGateway}
+      ResourceId: {Ref: UserBatchResource}
+      HttpMethod: POST
+      AuthorizationType: COGNITO_USER_POOLS
+      AuthorizerId: {Ref: CognitoAuthorizer}
+      Integration: {Type: AWS_PROXY, IntegrationHttpMethod: POST, Uri: {Fn::Sub: 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${BatchCreateFunction.Arn}/invocations'}}
+  UserBatchOptionsMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: {Ref: ApiGateway}
+      ResourceId: {Ref: UserBatchResource}
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: {application/json: '{"statusCode":204}'}
+        IntegrationResponses:
+          - StatusCode: 204
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: {Fn::Sub: "'https://${CloudFrontDistribution.DomainName}'"}
+              method.response.header.Access-Control-Allow-Methods: "'POST,OPTIONS'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+      MethodResponses: [{StatusCode: 204, ResponseParameters: {method.response.header.Access-Control-Allow-Origin: true, method.response.header.Access-Control-Allow-Methods: true, method.response.header.Access-Control-Allow-Headers: true}}]
+
   BatchOptionsMethod:
     Type: AWS::ApiGateway::Method
     Properties:
@@ -553,7 +583,7 @@ Resources:
 
   ApiGatewayDeployment:
     Type: AWS::ApiGateway::Deployment
-    DependsOn: [BatchPostMethod, BatchOptionsMethod, BatchCompletePostMethod, BatchCompleteOptionsMethod, TransferGetMethod, TransferOptionsMethod, TransferDeleteMethod, UserTransfersGetMethod, UserTransfersOptionsMethod, SendEmailPostMethod, SendEmailOptionsMethod]
+    DependsOn: [BatchPostMethod, BatchOptionsMethod, UserBatchPostMethod, UserBatchOptionsMethod, BatchCompletePostMethod, BatchCompleteOptionsMethod, TransferGetMethod, TransferOptionsMethod, TransferDeleteMethod, UserTransfersGetMethod, UserTransfersOptionsMethod, SendEmailPostMethod, SendEmailOptionsMethod]
     Properties: {RestApiId: {Ref: ApiGateway}}
   ApiGatewayStage:
     Type: AWS::ApiGateway::Stage
