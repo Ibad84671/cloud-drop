@@ -9,7 +9,7 @@ The repository includes the frontend, Lambda functions, CloudFormation infrastru
 [![AWS](https://img.shields.io/badge/AWS-serverless-FF9900.svg)](https://aws.amazon.com/serverless/)
 [![Frontend](https://img.shields.io/badge/frontend-Vanilla%20JavaScript-F7DF1E.svg)](frontend/)
 [![IaC](https://img.shields.io/badge/IaC-CloudFormation-FF9900.svg)](infrastructure/cfn/main.yaml)
-[![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF.svg)](.github/workflows/deploy.yml)
+[![CI](https://github.com/Ibad84671/cloud-drop/actions/workflows/deploy.yml/badge.svg)](https://github.com/Ibad84671/cloud-drop/actions/workflows/deploy.yml)
 
 ## 🚀 Live Demo
 
