@@ -102,6 +102,7 @@ Presigned S3 GET URL
 - Cognito email/password sign-up.
 - Cognito Hosted UI authorization-code + PKCE login.
 - Session-scoped browser tokens.
+- Authenticated uploads use the Cognito-protected `/user/batch` route and are associated with the verified user identity; guest uploads continue to use `/batch`.
 - Authenticated transfer listing.
 - Server-side ownership enforcement for deletion.
 - Paginated dashboard results.
