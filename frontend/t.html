@@ -33,8 +33,8 @@
       const details = document.getElementById('details');
       const download = document.getElementById('download');
       const TRANSFER_ID_PATTERN = '^[0-9a-f-]{36}$';
-      const id = window.location.pathname.match(/^\\/t\\/([0-9a-f-]{36})\\/?$/i)?.[1];
-      const apiBase = String(window.CloudDropConfig?.API_BASE || '').replace(/\\/$/, '');
+      const id = window.location.pathname.match(/^\/t\/([0-9a-f-]{36})\/?$/i)?.[1];
+      const apiBase = String(window.CloudDropConfig?.API_BASE || '').replace(/\/$/, '');
       if (!id || !new RegExp(TRANSFER_ID_PATTERN, 'i').test(id)) {
         status.textContent = 'This transfer link is not valid.';
         return;
