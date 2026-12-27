@@ -21,7 +21,16 @@
     if(state.busy||!state.files.length)return;
     state.busy=true;render();setProgress(0,'Creating secure transfer…');
     try{
-      const created=await api('/batch',{method:'POST',body:JSON.stringify({files:state.files.map(file=>({fileName:file.name,fileSize:file.size,contentType:file.type||'application/octet-stream'})))});
+      const created = await api('/batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          files: state.files.map((file) => ({
+            fileName: file.name,
+            fileSize: file.size,
+            contentType: file.type || 'application/octet-stream'
+          }))
+        })
+      });
       const data=created.data||created;
       state.transferId=data.transferId;
       state.completionToken=data.completionToken;
