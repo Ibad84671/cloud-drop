@@ -39,6 +39,7 @@ for logical_id in "${!FUNCTION_DIRS[@]}"; do
   package_file=$(mktemp)
   (cd "$dir" && zip -q -j "$package_file" index.js)
   aws lambda update-function-code --region "${REGION}" --function-name "$function_name" --zip-file "fileb://$package_file" >/dev/null
+  aws lambda wait function-updated-v2 --region "${REGION}" --function-name "$function_name"
   rm -f "$package_file"
   echo "Published $logical_id from $dir"
 done
@@ -46,6 +47,7 @@ done
 # Keep the deployed API contract aligned with the frontend limit.
 BATCH_CREATE_FUNCTION=$(aws cloudformation describe-stack-resource --region "${REGION}" --stack-name "${STACK_NAME}" --query StackResourceDetail.PhysicalResourceId --output text --logical-resource-id BatchCreateFunction)
 aws lambda update-function-configuration --region "${REGION}" --function-name "$BATCH_CREATE_FUNCTION" --environment "Variables={TABLE_NAME=$(aws lambda get-function-configuration --region "${REGION}" --function-name "$BATCH_CREATE_FUNCTION" --query 'Environment.Variables.TABLE_NAME' --output text),UPLOADS_BUCKET=$(aws lambda get-function-configuration --region "${REGION}" --function-name "$BATCH_CREATE_FUNCTION" --query 'Environment.Variables.UPLOADS_BUCKET' --output text),MAX_FILES=100,MAX_TOTAL_SIZE=2147483648,MAX_FILE_SIZE=2147483648,ALLOWED_ORIGIN=$(aws lambda get-function-configuration --region "${REGION}" --function-name "$BATCH_CREATE_FUNCTION" --query 'Environment.Variables.ALLOWED_ORIGIN' --output text)}" >/dev/null
+aws lambda wait function-updated-v2 --region "${REGION}" --function-name "$BATCH_CREATE_FUNCTION"
 
 API_ID=$(aws cloudformation describe-stack-resources --region "${REGION}" --stack-name "${STACK_NAME}" --logical-resource-id ApiGateway --query 'StackResources[0].PhysicalResourceId' --output text)
 aws cloudformation deploy --region "${REGION}" --template-file infrastructure/cfn/waf.yaml --stack-name "${WAF_STACK_NAME}" --parameter-overrides "ApiGatewayId=${API_ID}" "Environment=${ENVIRONMENT}" --capabilities CAPABILITY_IAM
