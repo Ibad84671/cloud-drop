@@ -1,8 +1,8 @@
 # CloudDrop
 
-> **Send files. Share the link. Done.**
+CloudDrop is a serverless file-transfer application built on AWS. A user can upload files without creating an account and share a time-limited link with a recipient. Files are stored in a private S3 bucket; the browser transfers file data using presigned URLs. Optional Cognito authentication is used for transfer management.
 
-CloudDrop is a guest-first, privacy-focused serverless file-transfer platform inspired by WeTransfer and TransferNow. It lets users create a time-limited transfer without an account, uploads file bytes directly from the browser to private Amazon S3 using presigned URLs, and gives recipients short-lived download access. Authentication is optional and is used for transfer management.
+The repository includes the frontend, Lambda functions, CloudFormation infrastructure, deployment scripts, and a GitHub Actions workflow.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-CloudDrop-FF9900.svg)](https://d31ipw1qs2uo7j.cloudfront.net/)
 [![License](https://img.shields.io/badge/license-MIT-111827.svg)](LICENSE.txt)
